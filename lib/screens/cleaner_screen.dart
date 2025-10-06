@@ -57,7 +57,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
 
   Future<void> _loadNextPage() async {
     final newImages =
-        await widget.album.getAssetListPaged(page: currentPage, size: pageSize);
+    await widget.album.getAssetListPaged(page: currentPage, size: pageSize);
     setState(() {
       images.addAll(newImages);
       currentPage++;
@@ -65,7 +65,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
   }
 
   void _scheduleForDeletion(AssetEntity image,
-      {Duration delay = const Duration(seconds: 30)}) async {
+      {Duration delay = const Duration(minutes: 30)}) async {
     final file = await image.file;
     if (file != null) {
       setState(() {
@@ -191,23 +191,23 @@ class _CleanerScreenState extends State<CleanerScreen> {
 
   FloatingActionButton _buildFAB(
       {required IconData icon,
-      required Color color,
-      required VoidCallback onPressed,
-      String? label}) {
+        required Color color,
+        required VoidCallback onPressed,
+        String? label}) {
     return label == null
         ? FloatingActionButton(
-            heroTag: icon.toString(),
-            backgroundColor: Colors.white,
-            child: Icon(icon, color: color),
-            onPressed: onPressed,
-          )
+      heroTag: icon.toString(),
+      backgroundColor: Colors.white,
+      child: Icon(icon, color: color),
+      onPressed: onPressed,
+    )
         : FloatingActionButton.extended(
-            heroTag: icon.toString(),
-            backgroundColor: Colors.white,
-            icon: Icon(icon, color: color),
-            label: Text(label, style: TextStyle(color: color)),
-            onPressed: onPressed,
-          );
+      heroTag: icon.toString(),
+      backgroundColor: Colors.white,
+      icon: Icon(icon, color: color),
+      label: Text(label, style: TextStyle(color: color)),
+      onPressed: onPressed,
+    );
   }
 
   @override
@@ -224,23 +224,23 @@ class _CleanerScreenState extends State<CleanerScreen> {
               child: Center(
                 child: currentImage == null
                     ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Icon(Icons.celebration,
-                              size: 60, color: Colors.green),
-                          SizedBox(height: 12),
-                          Text("No more photos 🎉",
-                              style: TextStyle(fontSize: 20)),
-                        ],
-                      )
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(Icons.celebration,
+                        size: 60, color: Colors.green),
+                    SizedBox(height: 12),
+                    Text("No more photos 🎉",
+                        style: TextStyle(fontSize: 20)),
+                  ],
+                )
                     : Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: SwipeablePhotoCard(
-                          image: currentImage,
-                          onSwipeLeft: () => _scheduleForDeletion(currentImage),
-                          onSwipeRight: () => _keepImage(currentImage),
-                        ),
-                      ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: SwipeablePhotoCard(
+                    image: currentImage,
+                    onSwipeLeft: () => _scheduleForDeletion(currentImage),
+                    onSwipeRight: () => _keepImage(currentImage),
+                  ),
+                ),
               ),
             ),
           ],
@@ -249,34 +249,34 @@ class _CleanerScreenState extends State<CleanerScreen> {
       bottomNavigationBar: currentImage == null
           ? null
           : Padding(
-              padding: const EdgeInsets.only(bottom: 50, top: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildFAB(
-                      icon: Icons.delete_outline,
-                      color: Colors.red,
-                      onPressed: () => _scheduleForDeletion(currentImage)),
-                  _buildFAB(
-                      icon: Icons.check_circle_outline,
-                      color: Colors.green,
-                      onPressed: () => _keepImage(currentImage)),
-                  _buildFAB(
-                      icon: Icons.undo,
-                      color: Colors.orange,
-                      onPressed: () {
-                        if (pendingDeletions.isNotEmpty) {
-                          _undoPendingDeletion(pendingDeletions.last);
-                        }
-                      }),
-                  _buildFAB(
-                      icon: Icons.delete,
-                      color: Colors.blueGrey,
-                      label: "Pending (${pendingDeletions.length})",
-                      onPressed: _openPendingDeletions),
-                ],
-              ),
-            ),
+        padding: const EdgeInsets.only(bottom: 50, top: 20),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _buildFAB(
+                icon: Icons.delete_outline,
+                color: Colors.red,
+                onPressed: () => _scheduleForDeletion(currentImage)),
+            _buildFAB(
+                icon: Icons.check_circle_outline,
+                color: Colors.green,
+                onPressed: () => _keepImage(currentImage)),
+            _buildFAB(
+                icon: Icons.undo,
+                color: Colors.orange,
+                onPressed: () {
+                  if (pendingDeletions.isNotEmpty) {
+                    _undoPendingDeletion(pendingDeletions.last);
+                  }
+                }),
+            _buildFAB(
+                icon: Icons.delete,
+                color: Colors.blueGrey,
+                label: "Pending (${pendingDeletions.length})",
+                onPressed: _openPendingDeletions),
+          ],
+        ),
+      ),
     );
   }
 }
