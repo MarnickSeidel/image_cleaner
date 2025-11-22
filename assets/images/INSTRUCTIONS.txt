@@ -1,0 +1,22 @@
+INSTRUCTIONS TO SET UP YOUR APP ICON:
+
+1. Save your trash can icon image here as: app_icon.png
+   - Recommended size: 1024x1024 pixels
+   - Format: PNG
+   - The image should be square
+
+2. After saving the image, run:
+   flutter pub run flutter_launcher_icons
+
+3. Then clean and rebuild:
+   flutter clean
+   flutter pub get
+   flutter run
+
+4. IMPORTANT: Uninstall the old app from your device first!
+   Android caches icons, so you must uninstall before reinstalling.
+
+5. After uninstalling, run: flutter run
+
+The new icon should now appear!
+
