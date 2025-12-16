@@ -1,125 +1,180 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/preferences_controller.dart';
 import '../models/cleaner_preferences.dart';
+import '../modules/home/home_controller.dart';
+import '../modules/home/home_types.dart';
+import '../modules/trash/trash_screen.dart';
 import '../utils/color_extensions.dart';
 import '../widgets/album_tile.dart';
-import 'cleaner_screen.dart';
+import 'cleaner_screen.dart' show CleanerScreen, AssetTypeFilter;
+import 'smart_clean_screen.dart';
 import 'statistics_screen.dart';
+import 'top10_biggest_files_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => HomeController()..init(),
+      child: const _HomeView(),
+    );
+  }
 }
 
-enum MediaTypeFilter { all, images, videos, files }
-
-class _HomeScreenState extends State<HomeScreen> {
-  List<AssetPathEntity> allAlbums = [];
-  List<AssetPathEntity> imageAlbums = [];
-  List<AssetPathEntity> videoAlbums = [];
-  List<AssetPathEntity> fileAlbums = [];
-  bool _requesting = false;
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  MediaTypeFilter _selectedMediaType = MediaTypeFilter.all;
+class _HomeView extends StatefulWidget {
+  const _HomeView();
 
   @override
-  void initState() {
-    super.initState();
-    _loadAlbums();
-  }
+  State<_HomeView> createState() => _HomeViewState();
+}
+
+class _HomeViewState extends State<_HomeView> {
+  int _refreshKey = 0;
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    final controller = context.watch<HomeController>();
+    final prefsController = context.watch<PreferencesController>();
+    final prefs = prefsController.preferences;
+
+    return Scaffold(
+      backgroundColor: Colors.grey[50],
+      appBar: _buildAppBar(context, controller, prefsController),
+      body: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        child: SafeArea(
+          bottom: true,
+          child: Column(
+            children: [
+              _buildHero(
+                context,
+                prefs,
+                onTapMode: () =>
+                    _openModeSheet(context, prefsController, prefs),
+              ),
+              const SizedBox(height: 16),
+              _buildSearchField(controller),
+              const SizedBox(height: 12),
+              _buildQuickPicks(controller, context),
+              const SizedBox(height: 12),
+              Expanded(
+                child: controller.isLoading && controller.allAlbums.isEmpty
+                    ? const Center(child: CircularProgressIndicator())
+                    : _buildAlbumList(
+                        controller.filteredAlbums,
+                        controller,
+                        context,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-  Future<void> _loadAlbums() async {
-    if (_requesting) return;
-    setState(() => _requesting = true);
-    final PermissionState ps = await PhotoManager.requestPermissionExtend();
-    if (ps != PermissionState.authorized && ps != PermissionState.limited) {
-      await PhotoManager.openSetting();
-      setState(() => _requesting = false);
-      return;
-    }
+  AppBar _buildAppBar(
+    BuildContext context,
+    HomeController controller,
+    PreferencesController prefsController,
+  ) {
+    final prefs = prefsController.preferences;
 
-    // Load all types
-    final imageResult = await PhotoManager.getAssetPathList(
-      onlyAll: false,
-      type: RequestType.image,
+    return AppBar(
+      title: Image.asset(
+        'assets/images/image.png',
+        height: 32,
+        fit: BoxFit.contain,
+      ),
+      actions: [
+        IconButton(
+          icon: Stack(
+            children: [
+              const Icon(Icons.delete_outline),
+              FutureBuilder<int>(
+                future: controller.pendingDeletionCount(),
+                builder: (context, snapshot) {
+                  final count = snapshot.data ?? 0;
+                  if (count == 0) return const SizedBox.shrink();
+                  return Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : count.toString(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+          onPressed: controller.isOpeningTrash
+              ? null
+              : () async {
+                  controller.setOpeningTrash(true);
+                  try {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const TrashScreen(),
+                      ),
+                    );
+                  } finally {
+                    controller.setOpeningTrash(false);
+                  }
+                },
+          tooltip: 'Trash',
+        ),
+        IconButton(
+          icon: const Icon(Icons.tune),
+          onPressed: () => _openModeSheet(context, prefsController, prefs),
+        ),
+      ],
     );
-    final videoResult = await PhotoManager.getAssetPathList(
-      onlyAll: false,
-      type: RequestType.video,
-    );
-    // Load all albums (without type filter) to get files/other types
-    final allResult = await PhotoManager.getAssetPathList(
-      onlyAll: false,
-    );
-
-    // Filter file albums (albums that are not in image or video lists)
-    final imageVideoIds = {
-      ...imageResult.map((a) => a.id),
-      ...videoResult.map((a) => a.id),
-    };
-    final fileResult =
-        allResult.where((album) => !imageVideoIds.contains(album.id)).toList();
-
-    setState(() {
-      imageAlbums = imageResult;
-      videoAlbums = videoResult;
-      fileAlbums = fileResult;
-      allAlbums = allResult;
-      _requesting = false;
-    });
   }
 
-  List<AssetPathEntity> get _filteredAlbums {
-    List<AssetPathEntity> filtered;
-
-    // Filter by media type
-    switch (_selectedMediaType) {
-      case MediaTypeFilter.images:
-        filtered = imageAlbums;
-        break;
-      case MediaTypeFilter.videos:
-        filtered = videoAlbums;
-        break;
-      case MediaTypeFilter.files:
-        filtered = fileAlbums;
-        break;
-      case MediaTypeFilter.all:
-        filtered = allAlbums;
-        break;
-    }
-
-    // Filter by search query
-    if (_searchQuery.trim().isEmpty) return filtered;
-    final query = _searchQuery.toLowerCase();
-    return filtered
-        .where((album) => album.name.toLowerCase().contains(query))
-        .toList();
+  void _openSmartClean(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const SmartCleanScreen(),
+      ),
+    );
   }
 
-  String _goalDescription(String vibe) {
-    switch (vibe) {
-      case "Story Keeper":
-        return "Protect the highlights, trim the noise.";
-      case "Zen Archivist":
-        return "Slow, mindful swipes to stay present.";
-      default:
-        return "Fast combos, big storage wins.";
-    }
+  void _openTop10BiggestFiles(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const Top10BiggestFilesScreen(),
+      ),
+    );
   }
 
   Future<void> _openModeSheet(
+    BuildContext context,
     PreferencesController controller,
     CleanerPreferences prefs,
   ) async {
@@ -170,11 +225,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 12),
                   _modeSheetTile(
-                    title: "Auto self-destruct",
+                    title: "Auto self delete",
                     subtitle:
                         "Trash empties itself after ${_formatDelay(tempDelay)}.",
                     icon: Icons.bolt,
-                    selected: prefs.trashMode == TrashMode.autoDestruct,
+                    selected: currentPrefs.trashMode == TrashMode.autoDestruct,
                     onTap: () async {
                       await controller.updateTrashMode(TrashMode.autoDestruct);
                       setModalState(() {});
@@ -255,6 +310,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHero(
+    BuildContext context,
     CleanerPreferences prefs, {
     VoidCallback? onTapMode,
   }) {
@@ -284,35 +340,32 @@ class _HomeScreenState extends State<HomeScreen> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            _goalDescription(prefs.vibe),
-            style: const TextStyle(color: Colors.white70),
-          ),
           const SizedBox(height: 18),
           Row(
             children: [
-              _StatBubble(
-                label: "Total wins",
-                value: prefs.totalCleanedItems.toString(),
-                icon: Icons.verified,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const StatisticsScreen(),
-                    ),
-                  );
-                },
+              Expanded(
+                child: _StatBubble(
+                  label: _formatBytes(prefs.totalSavedBytes),
+                  value: "${prefs.totalCleanedItems} items removed",
+                  icon: Icons.verified,
+                  subtitle: "See more →",
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const StatisticsScreen(),
+                      ),
+                    );
+                  },
+                ),
               ),
               const SizedBox(width: 12),
-              _StatBubble(
-                label: "Mode",
-                value: prefs.trashMode == TrashMode.autoDestruct
-                    ? "Auto ${prefs.autoDestructSeconds}s"
-                    : "Manual review",
-                icon: Icons.bolt,
-                onTap: onTapMode,
+              _SmartCleanButton(
+                onTap: () => _openSmartClean(context),
+              ),
+              const SizedBox(width: 12),
+              _Top10BiggestFilesButton(
+                onTap: () => _openTop10BiggestFiles(context),
               ),
             ],
           ),
@@ -403,21 +456,17 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSearchField() {
+  Widget _buildSearchField(HomeController controller) {
     return TextField(
-      controller: _searchController,
-      onChanged: (value) => setState(() => _searchQuery = value),
+      controller: controller.searchController,
       decoration: InputDecoration(
         hintText: "Search albums or folders",
         prefixIcon: const Icon(Icons.search),
-        suffixIcon: _searchQuery.isEmpty
+        suffixIcon: controller.searchQuery.isEmpty
             ? null
             : IconButton(
                 icon: const Icon(Icons.close),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _searchQuery = '');
-                },
+                onPressed: controller.clearSearch,
               ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
@@ -428,7 +477,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildQuickPicks() {
+  Widget _buildQuickPicks(HomeController controller, BuildContext context) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -437,28 +486,42 @@ class _HomeScreenState extends State<HomeScreen> {
             label: "All",
             icon: Icons.grid_view,
             filter: MediaTypeFilter.all,
-            isSelected: _selectedMediaType == MediaTypeFilter.all,
+            isSelected: controller.selectedMediaType == MediaTypeFilter.all,
+            onSelected: () => controller.selectFilter(MediaTypeFilter.all),
           ),
           const SizedBox(width: 10),
           _buildMediaTypeFilter(
             label: "Images",
             icon: Icons.image,
             filter: MediaTypeFilter.images,
-            isSelected: _selectedMediaType == MediaTypeFilter.images,
+            isSelected: controller.selectedMediaType == MediaTypeFilter.images,
+            onSelected: () => controller.selectFilter(MediaTypeFilter.images),
           ),
           const SizedBox(width: 10),
           _buildMediaTypeFilter(
             label: "Videos",
             icon: Icons.video_library,
             filter: MediaTypeFilter.videos,
-            isSelected: _selectedMediaType == MediaTypeFilter.videos,
+            isSelected: controller.selectedMediaType == MediaTypeFilter.videos,
+            onSelected: () => controller.selectFilter(MediaTypeFilter.videos),
+          ),
+          const SizedBox(width: 10),
+          _buildMediaTypeFilter(
+            label: "Screenshots",
+            icon: Icons.camera_alt,
+            filter: MediaTypeFilter.screenshots,
+            isSelected:
+                controller.selectedMediaType == MediaTypeFilter.screenshots,
+            onSelected: () =>
+                controller.selectFilter(MediaTypeFilter.screenshots),
           ),
           const SizedBox(width: 10),
           _buildMediaTypeFilter(
             label: "Files",
             icon: Icons.insert_drive_file,
             filter: MediaTypeFilter.files,
-            isSelected: _selectedMediaType == MediaTypeFilter.files,
+            isSelected: controller.selectedMediaType == MediaTypeFilter.files,
+            onSelected: () => controller.selectFilter(MediaTypeFilter.files),
           ),
         ],
       ),
@@ -470,17 +533,14 @@ class _HomeScreenState extends State<HomeScreen> {
     required IconData icon,
     required MediaTypeFilter filter,
     required bool isSelected,
+    required VoidCallback onSelected,
   }) {
     return FilterChip(
       label: Text(label),
       avatar: Icon(icon, size: 18),
       selected: isSelected,
       onSelected: (selected) {
-        if (selected) {
-          setState(() {
-            _selectedMediaType = filter;
-          });
-        }
+        if (selected) onSelected();
       },
       selectedColor: const Color(0xFF7F7FD5).withAlphaFraction(0.2),
       checkmarkColor: const Color(0xFF7F7FD5),
@@ -495,25 +555,83 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openCleaner(AssetPathEntity album) {
-    Navigator.push(
+  Future<void> _openCleaner(
+    BuildContext context,
+    HomeController controller,
+    AssetPathEntity album,
+  ) async {
+    AssetTypeFilter? filter;
+    switch (controller.selectedMediaType) {
+      case MediaTypeFilter.images:
+        filter = AssetTypeFilter.images;
+        break;
+      case MediaTypeFilter.videos:
+        filter = AssetTypeFilter.videos;
+        break;
+      case MediaTypeFilter.screenshots:
+        filter = AssetTypeFilter.screenshots;
+        break;
+      case MediaTypeFilter.files:
+        filter = AssetTypeFilter.files;
+        break;
+      default:
+        filter = null;
+    }
+    await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => CleanerScreen(album: album),
+        builder: (_) => CleanerScreen(
+          album: album,
+          assetTypeFilter: filter,
+        ),
       ),
     );
+
+    // If we returned from cleaner screen, refresh the album list to update thumbnails
+    if (mounted) {
+      setState(() {
+        _refreshKey++; // Force AlbumTile widgets to rebuild with new previews
+      });
+    }
   }
 
-  Widget _buildAlbumList(List<AssetPathEntity> data) {
+  Widget _buildAlbumList(
+    List<AssetPathEntity> data,
+    HomeController controller,
+    BuildContext context,
+  ) {
+    // Show album list filtered by selected media type
     if (data.isEmpty) {
       return Center(
         child: Text(
-          _searchQuery.isEmpty
+          controller.searchQuery.isEmpty
               ? "No albums yet. Try refreshing."
-              : "No matches for \"$_searchQuery\"",
+              : "No matches for \"${controller.searchQuery}\"",
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
       );
+    }
+
+    // Determine what type to count based on the selected filter
+    AssetType? countType;
+    switch (controller.selectedMediaType) {
+      case MediaTypeFilter.videos:
+        countType = AssetType.video;
+        break;
+      case MediaTypeFilter.images:
+        countType = AssetType.image;
+        break;
+      case MediaTypeFilter.screenshots:
+        // Screenshots are images, so count only images
+        countType = AssetType.image;
+        break;
+      case MediaTypeFilter.files:
+        // Files can be other or audio types, but for counting we'll count all
+        // since fileAlbums might contain mixed content
+        countType = null;
+        break;
+      default:
+        countType = null; // Count all for "all"
     }
 
     return ListView.separated(
@@ -523,9 +641,12 @@ class _HomeScreenState extends State<HomeScreen> {
       itemBuilder: (context, index) {
         final album = data[index];
         return AlbumTile(
+          key: ValueKey(
+              '${album.id}_${countType}_${controller.selectedMediaType}_${_refreshKey}'),
           album: album,
           color: Colors.primaries[index % Colors.primaries.length],
-          onTap: () => _openCleaner(album),
+          onTap: () => _openCleaner(context, controller, album),
+          countType: countType,
         );
       },
     );
@@ -539,56 +660,14 @@ class _HomeScreenState extends State<HomeScreen> {
     return "${seconds.round()} sec";
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final controller = context.watch<PreferencesController>();
-    final prefs = controller.preferences;
-
-    return Scaffold(
-      backgroundColor: Colors.grey[50],
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text("image_cleaner", style: TextStyle(fontSize: 14)),
-            Text(
-              "Ready when you are",
-              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.tune),
-            onPressed: () => _openModeSheet(controller, prefs),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        child: SafeArea(
-          bottom: true,
-          child: Column(
-            children: [
-              _buildHero(
-                prefs,
-                onTapMode: () => _openModeSheet(controller, prefs),
-              ),
-              const SizedBox(height: 16),
-              _buildSearchField(),
-              const SizedBox(height: 12),
-              _buildQuickPicks(),
-              const SizedBox(height: 12),
-              Expanded(
-                child: _requesting && allAlbums.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
-                    : _buildAlbumList(_filteredAlbums),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  String _formatBytes(double bytes) {
+    if (bytes < 1024 * 1024) {
+      return "${(bytes / 1024).toStringAsFixed(1)} KB";
+    } else if (bytes < 1024 * 1024 * 1024) {
+      return "${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB";
+    } else {
+      return "${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB";
+    }
   }
 }
 
@@ -597,12 +676,14 @@ class _StatBubble extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.subtitle,
     required this.onTap,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final String? subtitle;
   final VoidCallback? onTap;
 
   @override
@@ -629,8 +710,22 @@ class _StatBubble extends StatelessWidget {
           ),
           Text(
             label,
-            style: const TextStyle(color: Colors.white70),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
           ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle!,
+              style: TextStyle(
+                color: Colors.white.withAlphaFraction(0.8),
+                fontSize: 12,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -643,6 +738,126 @@ class _StatBubble extends StatelessWidget {
               onTap: onTap,
               child: card,
             ),
+    );
+  }
+}
+
+class _SmartCleanButton extends StatelessWidget {
+  const _SmartCleanButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        width: 100,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFF7F7FD5),
+              Color(0xFF66A6FF),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF66A6FF).withOpacity(0.35),
+              blurRadius: 16,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            Icon(Icons.auto_awesome, color: Colors.white, size: 22),
+            SizedBox(height: 8),
+            Text(
+              "Smart\nClean",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
+              ),
+            ),
+            SizedBox(height: 6),
+            Text(
+              "Find dupes",
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Top10BiggestFilesButton extends StatelessWidget {
+  const _Top10BiggestFilesButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        width: 100,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFFF6B6B),
+              Color(0xFFFF8E53),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFF8E53).withOpacity(0.35),
+              blurRadius: 16,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            Icon(Icons.folder_zip, color: Colors.white, size: 22),
+            SizedBox(height: 8),
+            Text(
+              "Top 10\nFiles",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
+              ),
+            ),
+            SizedBox(height: 6),
+            Text(
+              "Biggest",
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -183,7 +183,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             child: Column(
               children: [
                 _ModeTile(
-                  title: "Auto self-destruct",
+                  title: "Auto self delete",
                   description:
                       "Photos in the trash vaporize after a timer. Gives room for quick undo.",
                   icon: Icons.bolt,
@@ -207,7 +207,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "Self-destruct delay: ${_autoDelay.round()}s",
+                        "Auto delete delay: ${_autoDelay.round()}s",
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                         ),
@@ -245,7 +245,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 _SummaryRow(
                   label: "Trash style",
                   value: _trashMode == TrashMode.autoDestruct
-                      ? "Auto self-destruct (${_autoDelay.round()}s)"
+                      ? "Auto self delete (${_autoDelay.round()}s)"
                       : "Manual review list",
                 ),
                 const SizedBox(height: 16),

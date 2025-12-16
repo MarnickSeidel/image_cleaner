@@ -1,9 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Permission to read images -->
+    <!-- Permissions for Android 13+ (API 33+) - Granular media permissions -->
+    <!-- These permissions are required to browse and manage user's photos and videos -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    
+    <!-- Legacy permissions for Android 12 and below (API 32 and below) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" 
+        android:maxSdkVersion="32"/>
+    
+    <!-- Note: WRITE_EXTERNAL_STORAGE is not needed for reading/deleting media files -->
+    <!-- We only read and delete media to help users clean up storage, we don't write new files -->
 
     <application
         android:label="image_cleaner"

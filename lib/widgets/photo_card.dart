@@ -3,13 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../utils/color_extensions.dart';
+import '../screens/video_player_screen.dart';
 
 class PhotoCard extends StatefulWidget {
   final AssetEntity image;
   final VoidCallback onSwipeTrash; // swipe to delete
   final VoidCallback onSwipeKeep; // swipe to keep
-  final bool disableGestures; // When true, don't handle gestures (for use in SwipeablePhotoCard)
-  final Offset? externalOffset; // External offset for badge display when gestures are disabled
+  final bool
+      disableGestures; // When true, don't handle gestures (for use in SwipeablePhotoCard)
+  final Offset?
+      externalOffset; // External offset for badge display when gestures are disabled
   final bool swipeLeftToDelete; // true = left delete, false = right delete
 
   const PhotoCard({
@@ -34,17 +37,25 @@ class _PhotoCardState extends State<PhotoCard> {
 
   double get _trashOpacity {
     if (widget.swipeLeftToDelete) {
-      return _effectiveOffset.dx < 0 ? (-_effectiveOffset.dx / 160).clamp(0, 1).toDouble() : 0;
+      return _effectiveOffset.dx < 0
+          ? (-_effectiveOffset.dx / 160).clamp(0, 1).toDouble()
+          : 0;
     } else {
-      return _effectiveOffset.dx > 0 ? (_effectiveOffset.dx / 160).clamp(0, 1).toDouble() : 0;
+      return _effectiveOffset.dx > 0
+          ? (_effectiveOffset.dx / 160).clamp(0, 1).toDouble()
+          : 0;
     }
   }
 
   double get _keepOpacity {
     if (widget.swipeLeftToDelete) {
-      return _effectiveOffset.dx > 0 ? (_effectiveOffset.dx / 160).clamp(0, 1).toDouble() : 0;
+      return _effectiveOffset.dx > 0
+          ? (_effectiveOffset.dx / 160).clamp(0, 1).toDouble()
+          : 0;
     } else {
-      return _effectiveOffset.dx < 0 ? (-_effectiveOffset.dx / 160).clamp(0, 1).toDouble() : 0;
+      return _effectiveOffset.dx < 0
+          ? (-_effectiveOffset.dx / 160).clamp(0, 1).toDouble()
+          : 0;
     }
   }
 
@@ -77,15 +88,57 @@ class _PhotoCardState extends State<PhotoCard> {
           borderRadius: BorderRadius.circular(28),
           child: SizedBox.expand(
             child: FutureBuilder<Uint8List?>(
-              future: widget.image
-                  .thumbnailDataWithSize(const ThumbnailSize(900, 900)),
+              future: widget.image.type == AssetType.video
+                  ? widget.image.thumbnailDataWithSize(
+                      const ThumbnailSize(1200, 1200),
+                      quality: 100,
+                    )
+                  : widget.image.thumbnailDataWithSize(
+                      const ThumbnailSize(900, 900),
+                    ),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) {
-                  return Container(color: Colors.grey[300]);
+                  return Container(
+                    color: Colors.grey[300],
+                    child: widget.image.type == AssetType.video
+                        ? const Center(
+                            child: Icon(Icons.video_library, size: 60),
+                          )
+                        : null,
+                  );
                 }
-                return Image.memory(
-                  snapshot.data!,
-                  fit: BoxFit.cover,
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.memory(
+                      snapshot.data!,
+                      fit: BoxFit.cover,
+                    ),
+                    if (widget.image.type == AssetType.video)
+                      Positioned.fill(
+                        child: GestureDetector(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    VideoPlayerScreen(video: widget.image),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            color: Colors.black.withAlphaFraction(0.2),
+                            child: const Center(
+                              child: Icon(
+                                Icons.play_circle_filled,
+                                color: Colors.white,
+                                size: 80,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 );
               },
             ),

@@ -1,16 +1,63 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
 import 'controllers/preferences_controller.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding/onboarding_flow.dart';
+import 'screens/pending_deletions_check_screen.dart';
 import 'services/preferences_service.dart';
+import 'services/safe_photos_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Initialize Hive
+  await Hive.initFlutter();
+  
+  // Initialize SafePhotosService
+  final safePhotosService = SafePhotosService();
+  await safePhotosService.init();
+  
   final controller = PreferencesController(PreferencesService());
   await controller.load();
   runApp(MyApp(controller: controller));
+}
+
+class AppNavigator extends StatefulWidget {
+  final PreferencesController controller;
+
+  const AppNavigator({super.key, required this.controller});
+
+  @override
+  State<AppNavigator> createState() => _AppNavigatorState();
+}
+
+class _AppNavigatorState extends State<AppNavigator> {
+  bool _pendingCheckCompleted = false;
+
+  void _onPendingCheckCompleted() {
+    setState(() {
+      _pendingCheckCompleted = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = widget.controller.preferences;
+    
+    if (!prefs.completedOnboarding) {
+      return const OnboardingFlow();
+    }
+
+    if (!_pendingCheckCompleted) {
+      return PendingDeletionsCheckScreen(
+        onCompleted: _onPendingCheckCompleted,
+      );
+    }
+
+    return const HomeScreen();
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -45,17 +92,11 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<PreferencesController>.value(
       value: controller,
-      child: Consumer<PreferencesController>(
-        builder: (context, prefsController, _) {
-          final prefs = prefsController.preferences;
-          return MaterialApp(
-            title: 'Photo Cleaner',
-            debugShowCheckedModeBanner: false,
-            theme: _buildTheme(),
-            home:
-                prefs.completedOnboarding ? const HomeScreen() : const OnboardingFlow(),
-          );
-        },
+      child: MaterialApp(
+        title: 'Photo Cleaner',
+        debugShowCheckedModeBanner: false,
+        theme: _buildTheme(),
+        home: AppNavigator(controller: controller),
       ),
     );
   }
